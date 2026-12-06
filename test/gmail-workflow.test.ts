@@ -184,3 +184,38 @@ test("CLI dry run with missing mailbox tokens reports both failures without crea
   assert.equal(existsSync(dataDir), false);
   assert.deepEqual(readdirSync(paths.dataDir), ["mail.toml"]);
 });
+
+test("configured recipient filters reach discovery and header checks", async () => {
+  const { paths, accounts } = setup();
+  const db = new Database(paths.database);
+  const recipient = "dmarc@example.com";
+  const selected = accounts
+    .slice(0, 1)
+    .map((account) => ({ ...account, senders: [], recipients: [recipient] }));
+  try {
+    const outcomes = await importMailAccounts(
+      db,
+      paths,
+      selected,
+      { dryRun: true, review: false },
+      async (account) => {
+        const mail = mailbox(account.address, () => {});
+        mail.list = async function* (senders, recipients) {
+          assert.deepEqual(senders, []);
+          assert.deepEqual(recipients, [recipient]);
+          yield "abc123";
+        };
+        const original = mail.message;
+        mail.message = async (id) => {
+          const message = await original(id);
+          message.payload?.headers?.push({ name: "To", value: recipient });
+          return message;
+        };
+        return mail;
+      },
+    );
+    assert.equal(outcomes[0]?.messages[0]?.status, "validated");
+  } finally {
+    db.close();
+  }
+});

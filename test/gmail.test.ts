@@ -184,6 +184,21 @@ test("transport only reads Gmail, paginates, and rejects broader OAuth scopes", 
       .filter((call) => call.url.includes("gmail.googleapis.com"))
       .every((call) => call.method === "GET"),
   );
+  for (const allowedSenders of [config.senders, []]) {
+    for await (const _id of mail.list(allowedSenders, ["dmarc@example.com"])) {
+      /* consume all pages */
+    }
+    const url = new URL(calls.at(-1)?.url ?? "");
+    assert.equal(
+      url.searchParams.get("q"),
+      `{${[...allowedSenders.map((sender) => `from:${sender}`), "to:dmarc@example.com", "cc:dmarc@example.com", "deliveredto:dmarc@example.com"].join(" ")}} has:attachment`,
+    );
+  }
+  await assert.rejects(async () => {
+    for await (const _id of mail.list([])) {
+      /* must not search the whole mailbox */
+    }
+  }, /at least one/);
   broad = true;
   await assert.rejects(gmailReader(config), /exactly gmail.readonly/);
 });
@@ -267,5 +282,70 @@ test("oversized or unrelated attachments block completion", async () => {
     assert.equal(result[0]?.link, undefined);
   } finally {
     db.close();
+  }
+});
+
+test("recipient matching finds new reporters, checks exact headers, and still rejects spam attachments", async () => {
+  const recipient = "dmarc@example.com";
+  for (const scenario of [
+    {
+      header: "To",
+      value: '"Reports, DMARC" <DMARC@example.com>, other@example.com',
+      valid: true,
+    },
+    { header: "Cc", value: recipient, valid: true },
+    { header: "Delivered-To", value: recipient, valid: true },
+    { header: "To", value: `other+${recipient}`, valid: false },
+    { header: "To", value: `"${recipient}" <other@example.com>`, valid: false },
+    { header: "Subject", value: recipient, valid: false },
+    { header: "To", value: recipient, valid: true, spam: true },
+  ]) {
+    const paths = temporaryPaths();
+    const db = new Database(paths.database);
+    const counters = { downloads: 0 };
+    const mail = reader(
+      [
+        scenario.spam
+          ? Buffer.from("spam")
+          : readFileSync(sampleFiles()[0] ?? ""),
+      ],
+      counters,
+      "new-reporter@example.net",
+    );
+    const original = mail.message;
+    mail.message = async (id) => {
+      const message = await original(id);
+      message.payload?.headers?.push({
+        name: scenario.header,
+        value: scenario.value,
+      });
+      return message;
+    };
+    mail.list = async function* (allowedSenders, allowedRecipients) {
+      assert.deepEqual(allowedSenders, []);
+      assert.deepEqual(allowedRecipients, [recipient]);
+      yield "abc123";
+    };
+    try {
+      const result = await ingestGmail(
+        db,
+        paths,
+        mail,
+        [],
+        false,
+        false,
+        new Map(),
+        [recipient],
+      );
+      assert.equal(
+        result[0]?.status,
+        scenario.valid && !scenario.spam ? "complete" : "failed",
+      );
+      assert.equal(counters.downloads, scenario.valid ? 1 : 0);
+      if (!scenario.valid || scenario.spam)
+        assert.equal(result[0]?.link, undefined);
+    } finally {
+      db.close();
+    }
   }
 });

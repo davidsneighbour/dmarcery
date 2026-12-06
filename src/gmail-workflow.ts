@@ -44,7 +44,11 @@ export async function configuredReader(
   }
   if (credentials.account !== account.address)
     throw new Error("Stored credentials belong to another Gmail account");
-  return gmailReader({ ...credentials, senders: account.senders });
+  return gmailReader({
+    ...credentials,
+    senders: account.senders,
+    recipients: account.recipients ?? [],
+  });
 }
 
 /** One failed mailbox must not prevent the remaining mailboxes from being read. */
@@ -74,6 +78,7 @@ export async function importMailAccounts(
         mode.dryRun,
         mode.review,
         dryIdentities,
+        account.recipients,
       );
       outcomes.push({ account: account.address, messages });
     } catch (error) {

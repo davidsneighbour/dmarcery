@@ -47,7 +47,7 @@ Exit codes: `0` success (also when a report was already imported), `1` some file
 
 ## Gmail import
 
-Configure mailbox addresses and sender allowlists in `~/.config/dmarcery.toml`, then run `dmarc gmail-auth` to create a separate read-only token for each mailbox. Run `dmarc import` without file arguments to import all configured mailboxes manually. Add `--account EMAIL` to select one mailbox. Use `--dry-run` to validate first and `--review` to repeat saved successful-message links. See [Gmail setup, security, and usage](documentation/gmail.md). Gmail is never modified.
+Configure mailbox addresses, sender allowlists, and optional recipient allowlists in `~/.config/dmarcery.toml`, then run `dmarc gmail-auth` to create a separate read-only token for each mailbox. Run `dmarc import` without file arguments to import all configured mailboxes manually. Add `--account EMAIL` to select one mailbox. Use `--dry-run` to validate first and `--review` to repeat saved successful-message links. See [Gmail setup, security, and usage](documentation/gmail.md). Gmail is never modified.
 
 ## Sender registry
 

@@ -862,6 +862,7 @@ async function main(): Promise<number> {
         {
           address: legacy.account,
           senders: legacy.senders,
+          recipients: legacy.recipients ?? [],
           clientFile: DEFAULT_CLIENT,
           credentialsFile: target,
         },
@@ -908,6 +909,7 @@ async function main(): Promise<number> {
           account.address,
           account.senders,
           refreshToken,
+          account.recipients,
         );
         print(
           `Saved separate read-only DMARC credentials for ${account.address}.`,

@@ -134,3 +134,14 @@ test("browser flow rejects broad grants and the wrong mailbox", async (t) => {
     /does not match/,
   );
 });
+
+test("recipient-only settings survive credential storage", () => {
+  const paths = temporaryPaths();
+  const config = join(paths.dataDir, "recipient-gmail.json");
+  saveGmailConfig(config, client, account, [], "example-token", [
+    "DMARC@example.com",
+  ]);
+  const loaded = loadGmailConfig(config);
+  assert.deepEqual(loaded.senders, []);
+  assert.deepEqual(loaded.recipients, ["dmarc@example.com"]);
+});

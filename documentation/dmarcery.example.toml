@@ -3,6 +3,7 @@
 [gmail]
 client_file = "~/.msgvault/client_secret.json"
 senders = ["noreply-dmarc-support@google.com"]
+recipients = ["dmarc@example.com"]
 
 [[gmail.accounts]]
 address = "first@example.com"
@@ -11,4 +12,5 @@ address = "first@example.com"
 address = "second@example.com"
 # Optional overrides replace the shared values for this mailbox.
 # senders = ["noreply-dmarc-support@google.com", "reports@example.net"]
+# recipients = ["reports@example.com"]
 # client_file = "~/another-google-client.json"

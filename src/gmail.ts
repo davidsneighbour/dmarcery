@@ -12,6 +12,7 @@ export const READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 interface Config {
   account: string;
   senders: string[];
+  recipients?: string[];
   clientId: string;
   clientSecret: string;
   refreshToken: string;
@@ -29,7 +30,7 @@ interface Message {
 }
 export interface GmailReader {
   account: string;
-  list(senders: string[]): AsyncIterable<string>;
+  list(senders: string[], recipients?: string[]): AsyncIterable<string>;
   message(id: string): Promise<Message>;
   attachment(id: string, attachmentId: string): Promise<string>;
 }
@@ -47,16 +48,22 @@ export function loadGmailConfig(path: string): Config {
   }
   if (
     !Array.isArray(config.senders) ||
-    config.senders.length === 0 ||
-    ![config.account, ...config.senders].every(
+    (config.recipients !== undefined && !Array.isArray(config.recipients)) ||
+    (config.senders.length === 0 && !config.recipients?.length) ||
+    ![config.account, ...config.senders, ...(config.recipients ?? [])].every(
       (s) =>
         typeof s === "string" && /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$/.test(s),
     )
   ) {
-    throw new Error("Gmail account and senders must be plain email addresses");
+    throw new Error(
+      "Gmail account, senders, and recipients must be plain email addresses",
+    );
   }
   config.account = config.account.toLowerCase();
   config.senders = config.senders.map((sender) => sender.toLowerCase());
+  config.recipients = (config.recipients ?? []).map((recipient) =>
+    recipient.toLowerCase(),
+  );
   return config;
 }
 
@@ -110,12 +117,21 @@ export async function gmailReader(config: Config): Promise<GmailReader> {
     throw new Error("OAuth account does not match configuration");
   return {
     account: profile.emailAddress,
-    async *list(senders) {
+    async *list(senders, recipients = []) {
+      if (!senders.length && !recipients.length)
+        throw new Error("Configure at least one sender or recipient");
       let page: string | undefined;
       const seen = new Set<string>();
       do {
         const query = new URLSearchParams({
-          q: `{${senders.map((s) => `from:${s}`).join(" ")}} has:attachment`,
+          q: `{${[
+            ...senders.map((s) => `from:${s}`),
+            ...recipients.flatMap((r) => [
+              `to:${r}`,
+              `cc:${r}`,
+              `deliveredto:${r}`,
+            ]),
+          ].join(" ")}} has:attachment`,
           maxResults: "100",
         });
         if (page) query.set("pageToken", page);
@@ -141,6 +157,31 @@ export async function gmailReader(config: Config): Promise<GmailReader> {
   };
 }
 
+/** Split address lists without treating commas in quoted display names as separators. */
+function recipientAddresses(value: string): string[] {
+  const entries: string[] = [];
+  let quoted = false;
+  let escaped = false;
+  let start = 0;
+  for (let index = 0; index < value.length; index++) {
+    const character = value[index];
+    if (escaped) escaped = false;
+    else if (quoted && character === "\\") escaped = true;
+    else if (character === '"') quoted = !quoted;
+    else if (!quoted && character === ",") {
+      entries.push(value.slice(start, index));
+      start = index + 1;
+    }
+  }
+  if (quoted || escaped) return [];
+  entries.push(value.slice(start));
+  return entries.flatMap((entry) => {
+    const match = /^(?:[^<>]*<([^<>]+)>|([^<>\s]+))$/.exec(entry.trim());
+    const address = match?.[1] ?? match?.[2];
+    return address ? [address.toLowerCase()] : [];
+  });
+}
+
 export function attachments(part: Part): Part[] {
   return [
     ...(part.filename || part.body?.attachmentId ? [part] : []),
@@ -161,6 +202,7 @@ export async function ingestGmail(
   dryRun = false,
   review = false,
   dryIdentities = new Map<string, string>(),
+  recipients: string[] = [],
 ) {
   const ledgerPath = join(paths.dataDir, "gmail.sqlite");
   // Dry runs use an in-memory ledger, never creating persistent tracking.
@@ -212,7 +254,7 @@ export async function ingestGmail(
       return results;
     }
     const seen = new Set<string>();
-    for await (const id of reader.list(senders)) {
+    for await (const id of reader.list(senders, recipients)) {
       if (seen.has(id)) continue;
       seen.add(id);
       let count = 0;
@@ -229,14 +271,22 @@ export async function ingestGmail(
         );
         const value = from?.length === 1 ? (from[0]?.value.trim() ?? "") : "";
         const address = /^(?:[^<>]*<([^<>]+)>|([^<>\s]+))$/.exec(value);
+        const recipientMatch = message.payload.headers?.some(
+          (header) =>
+            ["to", "cc", "delivered-to"].includes(header.name.toLowerCase()) &&
+            recipientAddresses(header.value).some((recipient) =>
+              recipients.some((allowed) => allowed.toLowerCase() === recipient),
+            ),
+        );
         if (
+          !recipientMatch &&
           !senders.some(
             (sender) =>
               sender.toLowerCase() ===
               (address?.[1] ?? address?.[2] ?? "").toLowerCase(),
           )
         )
-          throw new Error("Sender is not in allowlist");
+          throw new Error("Sender or recipient is not in allowlist");
         const parts = attachments(message.payload);
         if (!parts.length) throw new Error("No attachments");
         if (!dryRun)

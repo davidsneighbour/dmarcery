@@ -11,6 +11,7 @@ export class ConfigError extends Error {
 export interface MailAccount {
   address: string;
   senders: string[];
+  recipients?: string[];
   clientFile: string;
   credentialsFile: string;
 }
@@ -45,9 +46,9 @@ export function email(value: unknown, name: string): string {
   return value.toLowerCase();
 }
 
-function senderList(value: unknown, name: string): string[] {
-  if (!Array.isArray(value) || !value.length)
-    throw new ConfigError(`${name} needs at least one sender address`);
+function addressList(value: unknown, name: string): string[] {
+  if (!Array.isArray(value))
+    throw new ConfigError(`${name} must be an array of email addresses`);
   return [...new Set(value.map((item) => email(item, name)))];
 }
 
@@ -82,6 +83,7 @@ export function loadMailAccounts(
   const gmail = table(root["gmail"], "gmail", [
     "client_file",
     "senders",
+    "recipients",
     "accounts",
   ]);
   const base = dirname(resolve(path));
@@ -91,8 +93,12 @@ export function loadMailAccounts(
       : configPath(gmail["client_file"], base, "gmail.client_file");
   const defaultSenders =
     gmail["senders"] === undefined
-      ? undefined
-      : senderList(gmail["senders"], "gmail.senders");
+      ? []
+      : addressList(gmail["senders"], "gmail.senders");
+  const defaultRecipients =
+    gmail["recipients"] === undefined
+      ? []
+      : addressList(gmail["recipients"], "gmail.recipients");
   const entries = gmail["accounts"];
   if (!Array.isArray(entries) || !entries.length)
     throw new ConfigError("Configure at least one [[gmail.accounts]] table");
@@ -101,6 +107,7 @@ export function loadMailAccounts(
     const account = table(entry, "gmail.accounts", [
       "address",
       "senders",
+      "recipients",
       "client_file",
     ]);
     const address = email(account["address"], "gmail.accounts.address");
@@ -110,14 +117,19 @@ export function loadMailAccounts(
     const senders =
       account["senders"] === undefined
         ? defaultSenders
-        : senderList(account["senders"], `Senders for ${address}`);
-    if (!senders)
+        : addressList(account["senders"], `Senders for ${address}`);
+    const recipients =
+      account["recipients"] === undefined
+        ? defaultRecipients
+        : addressList(account["recipients"], `Recipients for ${address}`);
+    if (!senders.length && !recipients.length)
       throw new ConfigError(
-        `Configure senders for ${address} or gmail.senders`,
+        `Configure senders or recipients for ${address} or under gmail`,
       );
     return {
       address,
       senders,
+      recipients,
       clientFile:
         account["client_file"] === undefined
           ? defaultClient

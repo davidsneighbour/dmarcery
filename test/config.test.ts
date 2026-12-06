@@ -76,3 +76,37 @@ test("TOML rejects duplicate accounts, malformed settings, empty senders, and mi
     assert.throws(() => loadMailAccounts(config, paths.dataDir));
   }
 });
+
+test("recipient lists inherit, override, normalise, and allow recipient-only discovery", () => {
+  const { paths, config } = settings(`[gmail]
+recipients = ["DMARC@example.com", "dmarc@example.com"]
+[[gmail.accounts]]
+address = "one@example.com"
+[[gmail.accounts]]
+address = "two@example.com"
+recipients = ["other@example.com"]
+`);
+  const accounts = loadMailAccounts(config, paths.dataDir);
+  assert.deepEqual(accounts[0]?.senders, []);
+  assert.deepEqual(accounts[0]?.recipients, ["dmarc@example.com"]);
+  assert.deepEqual(accounts[1]?.recipients, ["other@example.com"]);
+  for (const recipients of [
+    "[]",
+    '"dmarc@example.com"',
+    '["to:dmarc@example.com"]',
+  ]) {
+    const invalid = settings(
+      `[gmail]\nrecipients=${recipients}\n[[gmail.accounts]]\naddress="one@example.com"`,
+    );
+    assert.throws(() =>
+      loadMailAccounts(invalid.config, invalid.paths.dataDir),
+    );
+  }
+  const cleared = settings(
+    example.replace('senders = ["other@example.com"]', "recipients = []"),
+  );
+  assert.deepEqual(
+    loadMailAccounts(cleared.config, cleared.paths.dataDir)[1]?.recipients,
+    [],
+  );
+});

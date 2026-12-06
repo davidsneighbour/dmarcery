@@ -156,13 +156,14 @@ export function saveGmailConfig(
   account: string,
   senders: string[],
   refreshToken: string,
+  recipients: string[] = [],
 ): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const temporary = `${path}.${randomBytes(8).toString("hex")}.tmp`;
   try {
     writeFileSync(
       temporary,
-      `${JSON.stringify({ account: account.toLowerCase(), senders, ...client, refreshToken }, null, 2)}\n`,
+      `${JSON.stringify({ account: account.toLowerCase(), senders, recipients, ...client, refreshToken }, null, 2)}\n`,
       { mode: 0o600, flag: "wx" },
     );
     chmodSync(temporary, 0o600);
