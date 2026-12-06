@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.3.0](https://github.com/davidsneighbour/dmarcery/compare/v1.2.0...v1.3.0) (2026-12-06)
+
+### Feat
+
+* add Gmail recipient matching ([a1f32a1](https://github.com/davidsneighbour/dmarcery/commit/a1f32a1da3a6a5203eefad0df20b6fe92b52aa0b))
+
+### Fix
+
+* remove stale markdownlint commit task ([7896350](https://github.com/davidsneighbour/dmarcery/commit/789635002b8ad07c92bb6a71de8c0f4700e58bf7))
+
+### Build
+
+* **deps:** remove markdownlint configuration ([ccccb94](https://github.com/davidsneighbour/dmarcery/commit/ccccb94b11e7096d4ef4a7bcfca0f9a47905ec26))
+* **deps:** update biome-config version ([653b86f](https://github.com/davidsneighbour/dmarcery/commit/653b86fb87aae5571b13d32f1c6422bcf3135b06))
+
 ## [1.2.0](https://github.com/davidsneighbour/dmarcery/compare/v1.1.0...v1.2.0) (2026-11-16)
 
 ### Feat
